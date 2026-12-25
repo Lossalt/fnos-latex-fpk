@@ -9,8 +9,8 @@
 本 README 对应 0.1.0；最终发布内容与包校验值以 Release 说明和 `SHA256SUMS` 为准。
 
 - 已在本机完成：Go 单元测试与本机 E2E（启动/停止/状态、Unix Socket、静态服务、缓存与跨源隔离头）；用**真实 TeXlyre 构建产物**（`build/texlyre-www`，4875 个文件、表观约 1.12GB，见 `build/texlyre-meta.json`）打包 x86 / arm FPK；检查包条目、`manifest.checksum == md5(app.tgz)`、`SHA256SUMS`。
-- 前端构建方在本机用 Playwright Chromium 对同一静态产物做了**拦截所有外网请求**的 E2E：导入中文模板 `ctexart` → XeLaTeX（BusyTeX）编译 → 下载 2 页 PDF（545 个汉字、字体全嵌入、无缺字）；结果记录在 `build/texlyre-meta.json` 的 `chinese.browserTest`。
-- 已在 **fnOS 1.2.1202（x86）真实设备** 上完成 0.1.0 安装：应用状态为 running；通过本机 Unix Socket 入口在 Chromium 中打开 TeXlyre v1.0.0，使用本地模板库导入「中文排版示例（ctexart + XeLaTeX）」，BusyTeX XeLaTeX 编译成功并显示 2 页中文 PDF（545 个汉字，截图与结果见 `build/texlyre-test/`）。模板库页面可正常读取随应用分发的 `examples/templates.json`。
+- 前端构建方在本机用 Playwright Chromium 对同一静态产物做了**拦截所有外网请求**的 E2E：导入中文模板 `ctexart` → XeLaTeX（BusyTeX）编译 → 下载 2 页 PDF（545 个汉字、字体全嵌入、无缺字）；本地构建脚本会把结果记录在 `build/texlyre-meta.json` 的 `chinese.browserTest`（`build/` 不提交）。
+- 已在 **fnOS 1.2.1202（x86）真实设备** 上完成 0.1.0 安装：应用状态为 running；通过本机 Unix Socket 入口在 Chromium 中打开 TeXlyre v1.0.0，使用本地模板库导入「中文排版示例（ctexart + XeLaTeX）」，BusyTeX XeLaTeX 编译成功并显示 2 页中文 PDF（545 个汉字，截图见 `docs/screenshots/fnos-app-compile.png`）。模板库页面可正常读取随应用分发的 `examples/templates.json`。
 - **未在真实设备验证**：已登录态下的 fnOS 统一网关/桌面 iframe 入口（无登录态访问 `/app/fnos-latex/` 返回 `invalid token`）、桌面图标、开机自启动、升级与卸载、arm 真机；默认产物未签名（`fnpack --nosign`），可选证书签名流程也未实跑。
 - 安装时若通过应用中心命令行安装，fnOS 对未签名包可能返回 `10900`（需要先确认未验证应用安全提示）；当前 `fnos-cli` 0.6.1 没有 `--signature-confirmation` 参数。推荐在应用中心界面按提示继续，或使用带确认能力的安装 API。
 
@@ -224,7 +224,7 @@ SHA-256: f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269
 - 在 `ubuntu-latest`（x86_64）上：安装 Node 24（npm 随 Node；缓存 `.cache/npm`），调用 `scripts/build-texlyre.sh`，下载并校验 fnpack 1.3.4，运行 `go test ./...`，用 `scripts/build.sh --arch all` 生成 x86 与 arm 两个 `.fpk`，上传 artifact。
 - tag 触发时，Release job 下载两个包，核对 `SHA256SUMS`，创建（或向已存在 Release 上传）`.fpk` 与 `SHA256SUMS`。Release 说明会写明签名状态（未签名/已签名）。
 - 当前工作流使用标准 `ubuntu-latest`（x86_64）与 linux-amd64 版 fnpack，arm 包由该 runner 交叉编译 Go 并打包。官方 1.3.4 另有 `linux-arm` 二进制，理论上可在 arm 环境原生打包，但本仓库未集成该二进制，也未验证该路径。
-- 本仓库没有在此环境实际推送 tag、创建 Release，也没有使用真实凭据运行过签名步骤。
+- tag `v0.1.0` 已推送并由 GitHub Actions 构建发布；可选证书签名步骤尚未使用真实凭据实跑。
 
 ## 测试
 
