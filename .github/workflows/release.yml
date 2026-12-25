@@ -99,6 +99,9 @@ jobs:
           test -f build/texlyre-www/sw.js
           grep -q '/app/fnos-latex/' build/texlyre-www/index.html
           grep -q '/app/fnos-latex/' build/texlyre-www/sw.js
+          grep -q 'http-warning.js' build/texlyre-www/index.html
+          test -f build/texlyre-www/http-warning.js
+          node --check build/texlyre-www/http-warning.js
           du -sh build/texlyre-www
 
       - name: Fetch fnpack
@@ -204,6 +207,7 @@ jobs:
             echo "### 安装"
             echo
             echo "1. 下载对应设备架构的 \`.fpk\` 和 \`SHA256SUMS\`，在同一目录执行 \`sha256sum -c SHA256SUMS\`。"
+            echo "   **必须通过 HTTPS 访问**：HTTP 下浏览器禁用 Web Crypto，访客、注册/登录和编译会报错；页面顶部会显示红色提示条。请使用 fnOS 的 HTTPS 入口（默认 5667）或 HTTPS 反向代理/域名，自签证书需先接受。"
             echo "2. 在 fnOS 的「应用中心 → 手动安装」中上传该 \`.fpk\`；出现「未经验证应用安全提示」时核对校验和后再继续。命令行 \`appcenter-cli install-fpk\` 若返回 \`10900\`，请改用应用中心界面安装。"
             echo "3. 打开桌面上的「飞牛 LaTeX」。首次使用选「作为访客试用」→ 勾选确认 → 开始访客会话 → 「导入项目」→「从模板库」→ 中文排版示例 → 导入模板 → 编译。普通项目 zip 不能从「从归档文件」导入（该入口只接受 TeXlyre 导出归档）。"
             echo "4. 若无法访问网关，先在应用中心确认应用已启动；详细说明与已知限制见仓库 README。"

@@ -133,6 +133,9 @@ mkdir -p "$BUILD_DIR"
 cp -a "$VENDOR/dist" "$WWW"
 [ -f "$WWW/index.html" ] || { echo "ERROR: Vite build produced no index.html" >&2; exit 1; }
 
+# Add the fnOS HTTP insecure-context notice to the built PWA entry.
+python3 "$ROOT/scripts/inject-http-warning.py" "$WWW"
+
 mkdir -p "$WWW/examples"
 cp "$ROOT/examples/templates.json" "$ROOT/examples/README.md" "$WWW/examples/"
 (

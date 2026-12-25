@@ -6,12 +6,13 @@
 
 ## 当前验证状态
 
-本 README 对应 0.1.0；最终发布内容与包校验值以 Release 说明和 `SHA256SUMS` 为准。
+本 README 对应 0.1.1；最终发布内容与包校验值以 Release 说明和 `SHA256SUMS` 为准。
 
 - 已在本机完成：Go 单元测试与本机 E2E（启动/停止/状态、Unix Socket、静态服务、缓存与跨源隔离头）；用**真实 TeXlyre 构建产物**（`build/texlyre-www`，4875 个文件、表观约 1.12GB，见 `build/texlyre-meta.json`）打包 x86 / arm FPK；检查包条目、`manifest.checksum == md5(app.tgz)`、`SHA256SUMS`。
 - 前端构建方在本机用 Playwright Chromium 对同一静态产物做了**拦截所有外网请求**的 E2E：导入中文模板 `ctexart` → XeLaTeX（BusyTeX）编译 → 下载 2 页 PDF（545 个汉字、字体全嵌入、无缺字）；本地构建脚本会把结果记录在 `build/texlyre-meta.json` 的 `chinese.browserTest`（`build/` 不提交）。
 - 已在 **fnOS 1.2.1202（x86）真实设备** 上完成 0.1.0 安装：应用状态为 running；通过本机 Unix Socket 入口在 Chromium 中打开 TeXlyre v1.0.0，使用本地模板库导入「中文排版示例（ctexart + XeLaTeX）」，BusyTeX XeLaTeX 编译成功并显示 2 页中文 PDF（545 个汉字，截图见 `docs/screenshots/fnos-app-compile.png`）。模板库页面可正常读取随应用分发的 `examples/templates.json`。
 - **未在真实设备验证**：已登录态下的 fnOS 统一网关/桌面 iframe 入口（无登录态访问 `/app/fnos-latex/` 返回 `invalid token`）、桌面图标、开机自启动、升级与卸载、arm 真机；默认产物未签名（`fnpack --nosign`），可选证书签名流程也未实跑。
+- 0.1.1 在 0.1.0 基础上新增 **HTTP 访问提示条**：通过纯 HTTP 打开时，页面顶部会显示红色提示并要求改用 HTTPS；不提供 HTTP 下的 Web Crypto 兼容模式。该提示条已在本地 Chromium 中验证（HTTP 显示、localhost 安全上下文不显示，提示脚本通过 `scripts/build-texlyre.sh` 自动注入）；0.1.1 尚未在 fnOS 真机安装验证。
 - 安装时若通过应用中心命令行安装，fnOS 对未签名包可能返回 `10900`（需要先确认未验证应用安全提示）；当前 `fnos-cli` 0.6.1 没有 `--signature-confirmation` 参数。推荐在应用中心界面按提示继续，或使用带确认能力的安装 API。
 
 ![fnOS 1.2.1202 真机上 TeXlyre 中文模板经 BusyTeX XeLaTeX 编译后的 2 页 PDF](docs/screenshots/fnos-app-compile.png)
@@ -47,6 +48,7 @@
 ├── examples/                # 中文模板示例（ctexart）与模板库 templates.json
 ├── patches/                 # 对固定版本 TeXlyre 的少量补丁
 ├── scripts/                 # 前端构建、打包、图标生成、本机验证脚本
+├── web/                     # HTTP 非安全上下文提示条脚本（构建时注入前端）
 ├── .github/workflows/       # tag 触发构建并发布 Release
 └── build/                   # 生成物（git 忽略）
     ├── texlyre-www/         # 前端产物
@@ -77,7 +79,7 @@
 3. 可选命令行安装（可能受未签名确认限制）：
 
    ```bash
-   appcenter-cli install-fpk fnos-latex-0.1.0-x86.fpk
+   appcenter-cli install-fpk fnos-latex-0.1.1-x86.fpk
    # arm 设备替换为 arm 包
    ```
 
@@ -86,11 +88,17 @@
 
 **签名提示**：默认 Release 为 `--nosign` 构建，fnOS 可能提示「未经验证应用安全提示」。请只从本仓库 Release 下载并核对校验和。启用签名后 Release 说明会注明「已签名」；没有证书的有效签名包不能通过开发者中心上架审核。详见[构建与发布](#构建与发布)。
 
-> 0.1.0 已在 fnOS 1.2.1202 x86 上安装并启动；已登录统一网关、桌面 iframe、升级/卸载仍未验证，见[当前验证状态](#当前验证状态)。若安装失败，请附上 fnOS 版本、架构和错误截图/日志反馈。
+> 0.1.0 已在 fnOS 1.2.1202 x86 上安装并启动；0.1.1 的 HTTP 提示条仅在本地验证，尚未在真机安装。已登录统一网关、桌面 iframe、升级/卸载仍未验证，见[当前验证状态](#当前验证状态)。若安装失败，请附上 fnOS 版本、架构和错误截图/日志反馈。
+
+## 访问地址与浏览器要求
+
+- **必须使用安全上下文（HTTPS）**：从 fnOS 桌面图标/应用中心进入，或使用 fnOS 的 HTTPS 入口（默认 `https://<fnOS>:5667/`，自签证书需先在浏览器中接受/信任），或使用你配置的 HTTPS 反向代理/域名打开应用。网关登录态由 fnOS 提供，路径仍是 `/app/fnos-latex/`。
+- 直接以 `http://<fnOS>:5666/app/fnos-latex/` 等 HTTP 地址打开时，Chrome/Edge 等浏览器会禁用 Web Crypto；此时创建访客、注册/登录和浏览器内编译会报错（典型错误：`crypto.randomUUID is not a function`、`Cannot read properties of undefined (reading 'digest')`）。页面顶部会显示红色提示条。**这是浏览器安全限制，0.1.1 不提供 HTTP 兼容模式。**
+- 若提示条出现，请切换到 HTTPS 地址后重新打开应用；切换后仍报错时，可在浏览器控制台确认 `window.isSecureContext === true` 且 `crypto.subtle` 可用，并附上浏览器、访问地址和错误信息反馈。
 
 ## 使用
 
-- 从桌面图标或网关地址进入 TeXlyre。首次加载需要从本机应用读取前端文件（BusyTeX WASM 约 32MB、TeX Live 数据最大单文件约 341MB，按需加载），首次编译可能较慢；建议通过 HTTPS 访问以启用 Service Worker 缓存。
+- 从桌面图标或网关地址进入 TeXlyre。首次加载需要从本机应用读取前端文件（BusyTeX WASM 约 32MB、TeX Live 数据最大单文件约 341MB，按需加载），首次编译可能较慢；**必须通过 HTTPS 访问**：HTTP 下浏览器禁用 Web Crypto，访客、注册/登录和编译都会报错，并会看到红色提示条；HTTPS 下同时启用 Service Worker 缓存。
 - **中文模板**：进入后选择「作为访客试用」→ 勾选确认 → 开始访客会话 → 「导入项目」→「从模板库」→「中文排版示例（ctexart + XeLaTeX）」→ 导入模板 → 编译。默认引擎为 `busytex-xetex`；已在 fnOS 真机实测通过。示例字体（Noto Serif/Sans CJK SC 子集，SIL OFL 1.1）随模板放在项目根目录。
 - **关于 `examples/zh-ctex.zip`**：它是模板库/示例下载用的普通项目压缩包，**不是** TeXlyre 导出归档；「导入项目 → 从归档文件」只接受 TeXlyre 导出归档（含 `manifest.json` 的备份结构），因此不要用该入口上传这个 zip。模板库条目不可用时，可新建项目后上传 zip 中的 `main.tex`、字体与宏包文件，或使用「从模板库」入口。
 - 文档、项目与设置保存在**当前浏览器的站点本地存储**（IndexedDB 等），不在 fnOS 服务器上。换浏览器、无痕窗口、清除站点数据或不同设备都不会自动共享同一批文档。
@@ -102,11 +110,11 @@
 1. **B1 数据只在浏览器本地。** 不提供服务器端账号、云同步、共享目录、数据库或文件读写权限；`config/resource` 为空。多用户或多设备之间不共享文档。
 2. **未签名构建。** 默认 `--nosign`，安装时可能出现安全提示；可以自行使用 fnOS 开发者证书重签，见下文。未签名包仅适合本地安装测试，不能替代签名和上架审核。
 3. **中文字体与离线资源。** 构建产物自带中文示例模板（`examples/zh-ctex.zip`，含 Noto Serif/Sans CJK SC Regular/Bold，SIL OFL 1.1，已子集化到 GB2312 常用字，约 7722 个汉字；生僻字或扩展区可能缺字）；TeXlyre 界面字体另有 Noto CJK。没有打包 Fandol 与 yinshui 字体，示例中的楷体/仿宋以宋体代替；需要其他字体时，请按 TeXlyre 的导入方式把字体文件放入项目或自行调整模板。具体资源以 `build/texlyre-meta.json` 与实际构建为准；字体许可证随字体文件保留。首次编译大文档可能较慢。
-4. **Service Worker 仅在 HTTPS 下注册。** 上游 TeXlyre 只在 HTTPS（且不是 localhost）时注册 `sw.js`，在纯 HTTP 下页面仍可用，但没有离线缓存。fnOS 统一网关正常为 HTTPS；若你的访问方式导致 SW 未注册，请先切换为 HTTPS 再排查离线问题。
+4. **HTTP 不是受支持的访问方式。** TeXlyre 依赖浏览器 Web Crypto（访客身份、密码摘要、项目内容校验和编译缓存等）；Chrome/Edge 在非安全上下文中不提供 `crypto.subtle` 和 `crypto.randomUUID`，因此纯 HTTP 下访客、注册/登录和编译会直接报错（不是可以忽略的离线缓存问题）。0.1.1 在 HTTP 页面顶部显示红色提示条，要求改用 HTTPS；不提供 Web Crypto polyfill。Service Worker 也只在 HTTPS（且不是 localhost）下注册。
 5. **启动与开机行为未验证。** 是否存在自动启动、`appcenter-cli start/stop` 与桌面入口的联动细节依赖 fnOS 版本；本仓库只实现了标准的 `cmd/main start|stop|status`。
 6. **应用中心可能把入口放进 iframe。** 默认 `app/ui/config` 的 `type` 是 `iframe`（官方网关示例的写法），而跨源隔离需要 `COOP/COEP`，iframed 页面在少数 fnOS 版本/浏览器组合上可能遇到隔离或 Service Worker 问题。见[跨源隔离与 iframe](#跨源隔离与-iframe)。
 7. **arm 包在 x86 构建机打包。** 本仓库的 CI 与 `scripts/fetch-fnpack.sh` 固定使用 `fnpack-1.3.4-linux-amd64`，在 Ubuntu x86_64 runner 上交叉编译 arm64 Go 二进制并打成 arm 包。官方 1.3.4 也提供 `linux-arm` 二进制，但本仓库尚未集成或验证该路径；arm 包同样只做了结构校验，尚未在 arm 真机安装验证。
-8. **安装结果与实际版本。** 0.1.0 已在 fnOS 1.2.1202 x86 上安装并运行；已登录统一网关/桌面 iframe、开机自启、升级与卸载仍未验证；请以 Release、issue 和实际设备为准。
+8. **安装结果与实际版本。** 0.1.0 已在 fnOS 1.2.1202 x86 上安装并运行；0.1.1 的 HTTP 提示条仅在本地 Chromium 验证，尚未在真机安装。已登录统一网关/桌面 iframe、开机自启、升级与卸载仍未验证；请以 Release、issue 和实际设备为准。
 9. **协作信令依赖外网。** TeXlyre 打开项目时会尝试连接上游协作信令 `wss://ywebrtc.texlyre.org`；离线或受限网络下控制台可能出现握手失败，但不影响打开、编辑和本地编译，离线时不要使用协作功能。
 10. **体积与首次编译。** 静态站点约 1.12GB（压缩后的 `.fpk` 约 692MB），主要来自 BusyTeX/TeX Live、draw.io、TikZ 编辑器和字体。首次编译要按需加载大文件（最大 341MB），NAS 网络或网关超时限制可能导致首次编译较慢或失败；文件服务支持 Range/If-Range，建议网关不要限制大文件与长连接。
 
@@ -223,8 +231,9 @@ SHA-256: f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269
 - 手动 `workflow_dispatch` 只构建并上传 workflow artifact，不创建 Release；可选输入版本必须与 `VERSION` 一致。
 - 在 `ubuntu-latest`（x86_64）上：安装 Node 24（npm 随 Node；缓存 `.cache/npm`），调用 `scripts/build-texlyre.sh`，下载并校验 fnpack 1.3.4，运行 `go test ./...`，用 `scripts/build.sh --arch all` 生成 x86 与 arm 两个 `.fpk`，上传 artifact。
 - tag 触发时，Release job 下载两个包，核对 `SHA256SUMS`，创建（或向已存在 Release 上传）`.fpk` 与 `SHA256SUMS`。Release 说明会写明签名状态（未签名/已签名）。
+- 0.1.1 起构建工作流会校验 HTTP 提示脚本已注入（`http-warning.js` 存在、`index.html` 含脚本标记、`node --check` 语法检查）。
 - 当前工作流使用标准 `ubuntu-latest`（x86_64）与 linux-amd64 版 fnpack，arm 包由该 runner 交叉编译 Go 并打包。官方 1.3.4 另有 `linux-arm` 二进制，理论上可在 arm 环境原生打包，但本仓库未集成该二进制，也未验证该路径。
-- tag `v0.1.0` 已推送并由 GitHub Actions 构建发布；可选证书签名步骤尚未使用真实凭据实跑。
+- tag `v0.1.0` 已推送并由 GitHub Actions 构建发布；`v0.1.1` 追加 HTTP 访问提示条与文档修正。可选证书签名步骤尚未使用真实凭据实跑。
 
 ## 测试
 
@@ -235,6 +244,8 @@ go test ./...
 # 脚本语法
 for f in cmd/*; do bash -n "$f"; done
 bash -n scripts/build.sh scripts/fetch-fnpack.sh scripts/build-texlyre.sh
+python3 -m py_compile scripts/inject-http-warning.py
+node --check web/http-warning.js
 
 # 前端本机浏览器 E2E（可选；需要 python3 + playwright + PyMuPDF，本机已验证）
 # 证据输出到 build/texlyre-test/，会启动本地静态服务器并拦截外网请求
@@ -280,7 +291,20 @@ bash scripts/build.sh --arch all --allow-placeholder \
 
 ## 本地验证记录
 
-2026-12-26 用 fnpack 1.3.4（`--nosign`）重新生成的本地验证包；产物在本地 `dist/`（git 忽略），发布包由 GitHub Actions 按 tag 重新构建，**最终 Release 的哈希以 Release 页面的 `SHA256SUMS` 为准**：
+2026-12-26 用 fnpack 1.3.4（`--nosign`）重新生成的本地验证包；产物在本地 `dist/`（git 忽略），发布包由 GitHub Actions 按 tag 重新构建，**最终 Release 的哈希以 Release 页面的 `SHA256SUMS` 为准**。
+
+### 0.1.1 本地验证包（含 HTTP 提示条）
+
+| 包 | 大小（字节） | SHA-256（整包） | `manifest.checksum`（= md5(app.tgz)） |
+| --- | ---: | --- | --- |
+| `fnos-latex-0.1.1-x86.fpk` | 691,790,075 | `b3df5924d11dc1b54d560ff810da69c21bc6b7867b9d3207e5d3ac8514b8a060` | `90086ba8493f2540594d362333f4781b` |
+| `fnos-latex-0.1.1-arm.fpk` | 691,560,936 | `9e61c498712853f86304345df04bea4f01cd87acbf2c120c238b816377f14851` | `b71b75b68c6012eaa5db74e82f8c6068` |
+
+- 两个包均为 18 个外层条目、5103 个内层条目（`www/http-warning.js` 与 `www/index.html` 均在内层）；`www/index.html:49-50` 含提示脚本标记和 `<script src="./http-warning.js" defer>`。`sha256sum -c dist/SHA256SUMS` 两个包均 OK，`md5sum app.tgz` 与各自 `manifest.checksum` 一致。
+- 提示条用本地 Chromium 验证：HTTP（非 localhost）页面出现红色横幅；`http://127.0.0.1` 安全上下文下不出现；浏览器控制台可确认 `window.isSecureContext`、`crypto.subtle` 与 `crypto.randomUUID` 的差异。
+- 提示条用的是 `web/http-warning.js`，在 `scripts/build-texlyre.sh` 生成前端后自动注入；`node --check` 与重复注入幂等测试通过。0.1.1 尚未在 fnOS 真机安装验证。
+
+### 0.1.0 本地验证包（历史记录）
 
 | 包 | 大小（字节） | SHA-256（整包） | `manifest.checksum`（= md5(app.tgz)） |
 | --- | ---: | --- | --- |
