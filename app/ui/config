@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "fnos-latex.Application": {
+      "title": "飞牛 LaTeX",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/fnos-latex",
+      "gatewaySocket": "app.sock",
+      "url": "/app/fnos-latex",
+      "allUsers": true
+    }
+  }
+}

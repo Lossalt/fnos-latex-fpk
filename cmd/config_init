@@ -1,0 +1,4 @@
+#!/bin/bash
+# No wizard settings are persisted in B1; lifecycle/header tuning is done through
+# cmd/main. Kept so the fnOS lifecycle contract is complete.
+exit 0

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Stop the service before uninstall removes the package files. Idempotent.
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
+if [ -x "${SELF_DIR}/main" ]; then
+    "${SELF_DIR}/main" stop >/dev/null 2>&1 || true
+elif [ -f "${SELF_DIR}/main" ]; then
+    bash "${SELF_DIR}/main" stop >/dev/null 2>&1 || true
+fi
+exit 0

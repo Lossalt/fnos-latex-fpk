@@ -1,0 +1,12 @@
+appname = fnos-latex
+version = 0.1.0
+display_name = 飞牛 LaTeX
+desc = 飞牛 LaTeX：基于 TeXlyre 的本地 LaTeX/Typst 排版编辑器（PWA），项目保存在浏览器本地，不使用 Docker。
+source = thirdparty
+platform = x86
+maintainer = Lossalt
+maintainer_url = https://github.com/Lossalt/fnos-latex-fpk
+os_min_version = 1.1.3100
+ctl_stop = true
+desktop_uidir = ui
+desktop_applaunchname = fnos-latex.Application

@@ -1,0 +1,5 @@
+#!/bin/bash
+# No server-side configuration is changed by the app center in B1. A future
+# wizard that changes headers would restart the service here; the current
+# implementation only needs to succeed.
+exit 0

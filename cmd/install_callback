@@ -1,0 +1,10 @@
+#!/bin/bash
+# Called after the app payload has been unpacked. Prepare the writable runtime
+# directory used for the pid file, log and socket.
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    mkdir -p "$TRIM_PKGVAR" 2>/dev/null || true
+    if [ "$(id -u)" -eq 0 ] && [ -n "${TRIM_USERNAME:-}" ]; then
+        chown -R "${TRIM_USERNAME}:${TRIM_GROUPNAME:-$TRIM_USERNAME}" "$TRIM_PKGVAR" 2>/dev/null || true
+    fi
+fi
+exit 0

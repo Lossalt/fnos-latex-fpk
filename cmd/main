@@ -1,0 +1,263 @@
+#!/bin/bash
+#
+# fnos-latex lifecycle entry point: main start | stop | status
+#
+# Invoked by the fnOS app framework (not systemd). The server runs as the
+# package user on a Unix socket inside TRIM_APPDEST. This script is intentionally
+# tolerant of missing optional environment variables so it can also be exercised
+# by hand during development.
+
+APPNAME="fnos-latex"
+BIN_NAME="fnos-latex-server"
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
+APP_ROOT="$(cd "${SELF_DIR}/.." 2>/dev/null && pwd)"
+
+TRIM_APPDEST="${TRIM_APPDEST:-${APP_ROOT}/target}"
+TRIM_PKGVAR="${TRIM_PKGVAR:-${APP_ROOT}/var}"
+TRIM_PKGTMP="${TRIM_PKGTMP:-${APP_ROOT}/tmp}"
+TRIM_USERNAME="${TRIM_USERNAME:-}"
+TRIM_GROUPNAME="${TRIM_GROUPNAME:-}"
+ERR_FILE="${TRIM_TEMP_LOGFILE:-}"
+
+# Fall back to the packaged privilege declaration when the caller did not
+# export the package user (useful when testing the scripts by hand).
+if [ -z "$TRIM_USERNAME" ] && [ -f "${APP_ROOT}/config/privilege" ]; then
+    TRIM_USERNAME="$(sed -n 's/.*"username"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${APP_ROOT}/config/privilege" | head -n 1)"
+fi
+if [ -z "$TRIM_GROUPNAME" ] && [ -n "$TRIM_USERNAME" ]; then
+    TRIM_GROUPNAME="$TRIM_USERNAME"
+fi
+
+LOG_FILE="${TRIM_PKGVAR}/app.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+# Use fnos-latex-specific overrides rather than inheriting generic names such as
+# GATEWAY_PREFIX from whatever launched the script (a shell/agent may have its
+# own value). The server itself still accepts the documented generic variables.
+SOCKET_PATH="${FNOS_LATEX_SOCKET_PATH:-${TRIM_APPDEST}/app.sock}"
+WWW_DIR="${FNOS_LATEX_WWW_DIR:-${TRIM_APPDEST}/www}"
+GATEWAY_PREFIX="${FNOS_LATEX_GATEWAY_PREFIX:-/app/fnos-latex}"
+BIN="${TRIM_APPDEST}/bin/${BIN_NAME}"
+
+# Cross-origin isolation headers. The defaults give the PWA a cross-origin
+# isolated context (SharedArrayBuffer); TeXlyre's build may only need COOP/COEP.
+# Set any of these to "off" to omit the header, or edit the values here.
+COOP="${FNOS_LATEX_COOP:-same-origin}"
+COEP="${FNOS_LATEX_COEP:-require-corp}"
+CORP="${FNOS_LATEX_CORP:-same-origin}"
+
+log_msg() {
+    printf '%s - %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+fail_msg() {
+    log_msg "ERROR: $*"
+    if [ -n "$ERR_FILE" ]; then
+        printf '%s\n' "$*" >> "$ERR_FILE" 2>/dev/null || true
+    fi
+    printf '%s\n' "$*" >&2
+}
+
+read_pid() {
+    [ -f "$PID_FILE" ] || return 1
+    local pid
+    pid="$(head -n 1 "$PID_FILE" 2>/dev/null | tr -dc '0-9')"
+    [ -n "$pid" ] && [ "$pid" -gt 1 ] 2>/dev/null || return 1
+    printf '%s\n' "$pid"
+}
+
+# True only for a live process whose command line is our server binary, so a
+# stale pid file can never make stop kill an unrelated process.
+is_our_process() {
+    local pid="$1"
+    [ -n "$pid" ] || return 1
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [ -r "/proc/${pid}/cmdline" ]; then
+        tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null | grep -q "$BIN_NAME" || return 1
+    fi
+    return 0
+}
+
+# Is the service alive? Returns 0 when running, 1 otherwise and removes a stale
+# pid file.
+service_alive() {
+    local pid
+    pid="$(read_pid || true)"
+    if [ -n "$pid" ]; then
+        if is_our_process "$pid"; then
+            return 0
+        fi
+        rm -f "$PID_FILE" 2>/dev/null || true
+    fi
+    return 1
+}
+
+prepare_dirs() {
+    local pkg_owner=""
+    if [ -n "$TRIM_USERNAME" ] && [ -n "$TRIM_GROUPNAME" ]; then
+        pkg_owner="${TRIM_USERNAME}:${TRIM_GROUPNAME}"
+    fi
+
+    if ! mkdir -p "$TRIM_PKGVAR" 2>/dev/null; then
+        fail_msg "cannot create package var dir: $TRIM_PKGVAR"
+        return 1
+    fi
+    touch "$LOG_FILE" 2>/dev/null || {
+        fail_msg "cannot write log file: $LOG_FILE"
+        return 1
+    }
+
+    if [ "$(id -u)" -eq 0 ] && [ -n "$pkg_owner" ]; then
+        chown "$pkg_owner" "$TRIM_PKGVAR" "$LOG_FILE" 2>/dev/null || true
+        chmod 0755 "$TRIM_PKGVAR" 2>/dev/null || true
+
+        # The socket lives in TRIM_APPDEST. Normally the app framework already
+        # gives that directory to the package user; if not, fix ownership so the
+        # unprivileged server can bind its socket.
+        if [ -d "$TRIM_APPDEST" ]; then
+            if ! runuser -u "$TRIM_USERNAME" -- test -w "$TRIM_APPDEST" 2>/dev/null; then
+                chown "$pkg_owner" "$TRIM_APPDEST" 2>/dev/null || true
+            fi
+        fi
+        if [ -n "${TRIM_PKGTMP:-}" ]; then
+            mkdir -p "$TRIM_PKGTMP" 2>/dev/null || true
+            chown "$pkg_owner" "$TRIM_PKGTMP" 2>/dev/null || true
+        fi
+    fi
+    return 0
+}
+
+start_app() {
+    if service_alive; then
+        log_msg "${APPNAME} is already running (pid $(read_pid))"
+        return 0
+    fi
+
+    if [ ! -x "$BIN" ]; then
+        fail_msg "server binary not found or not executable: $BIN"
+        return 1
+    fi
+    if [ ! -f "${WWW_DIR}/index.html" ]; then
+        fail_msg "web root is incomplete (missing index.html): $WWW_DIR"
+        return 1
+    fi
+
+    if [ "$(id -u)" -eq 0 ] && [ -n "$TRIM_USERNAME" ] && [ "$TRIM_USERNAME" != "root" ]; then
+        if ! id "$TRIM_USERNAME" >/dev/null 2>&1; then
+            fail_msg "package user does not exist: $TRIM_USERNAME"
+            return 1
+        fi
+        if ! command -v runuser >/dev/null 2>&1; then
+            fail_msg "runuser is required to drop privileges to $TRIM_USERNAME"
+            return 1
+        fi
+    fi
+
+    prepare_dirs || return 1
+
+    # Clear leftovers from an earlier run before binding the socket.
+    rm -f "$PID_FILE" 2>/dev/null || true
+    if [ -e "$SOCKET_PATH" ] && [ ! -S "$SOCKET_PATH" ]; then
+        fail_msg "socket path exists and is not a socket: $SOCKET_PATH"
+        return 1
+    fi
+    rm -f "$SOCKET_PATH" 2>/dev/null || true
+
+    log_msg "Starting ${APPNAME} (prefix=${GATEWAY_PREFIX}, www=${WWW_DIR}, socket=${SOCKET_PATH})"
+
+    local -a env_args=(
+        "HOME=${TRIM_PKGVAR}"
+        "TMPDIR=${TRIM_PKGTMP:-/tmp}"
+        "WWW_DIR=${WWW_DIR}"
+        "SOCKET_PATH=${SOCKET_PATH}"
+        "GATEWAY_PREFIX=${GATEWAY_PREFIX}"
+        "FNOS_LATEX_COOP=${COOP}"
+        "FNOS_LATEX_COEP=${COEP}"
+        "FNOS_LATEX_CORP=${CORP}"
+    )
+
+    if [ "$(id -u)" -eq 0 ] && [ -n "$TRIM_USERNAME" ] && [ "$TRIM_USERNAME" != "root" ]; then
+        runuser -u "$TRIM_USERNAME" -- env "${env_args[@]}" \
+            bash -c 'printf "%s\n" "$$" > "$1"; exec "$2"' _ "$PID_FILE" "$BIN" \
+            >> "$LOG_FILE" 2>&1 &
+    else
+        env "${env_args[@]}" \
+            bash -c 'printf "%s\n" "$$" > "$1"; exec "$2"' _ "$PID_FILE" "$BIN" \
+            >> "$LOG_FILE" 2>&1 &
+    fi
+
+    # Wait up to ~8s for the pid file, a live process and the bound socket.
+    local i=0 pid=""
+    while [ "$i" -lt 80 ]; do
+        pid="$(read_pid || true)"
+        if [ -n "$pid" ] && is_our_process "$pid" && [ -S "$SOCKET_PATH" ]; then
+            log_msg "Started ${APPNAME} (pid ${pid})"
+            return 0
+        fi
+        sleep 0.1
+        i=$((i + 1))
+    done
+
+    pid="$(read_pid || true)"
+    if [ -n "$pid" ] && is_our_process "$pid"; then
+        kill -TERM "$pid" 2>/dev/null || true
+        sleep 0.2
+        kill -KILL "$pid" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE" "$SOCKET_PATH" 2>/dev/null || true
+    fail_msg "${APPNAME} did not start within 8s; see ${LOG_FILE}"
+    return 1
+}
+
+stop_app() {
+    local pid
+    pid="$(read_pid || true)"
+    if [ -n "$pid" ]; then
+        if is_our_process "$pid"; then
+            log_msg "Stopping ${APPNAME} (pid ${pid})"
+            kill -TERM "$pid" 2>/dev/null || true
+            local i=0
+            while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 100 ]; do
+                sleep 0.1
+                i=$((i + 1))
+            done
+            if kill -0 "$pid" 2>/dev/null; then
+                log_msg "${APPNAME} did not exit after 10s; sending SIGKILL"
+                kill -KILL "$pid" 2>/dev/null || true
+                sleep 0.2
+            fi
+        else
+            log_msg "pid ${pid} from ${PID_FILE} is not ${APPNAME}; not killing it"
+        fi
+    fi
+    rm -f "$PID_FILE" "$SOCKET_PATH" 2>/dev/null || true
+    return 0
+}
+
+status_app() {
+    if service_alive; then
+        return 0
+    fi
+    return 3
+}
+
+usage_error() {
+    local msg="${1:-unknown argument}"
+    fail_msg "usage: main start|stop|status (${msg})"
+    return 1
+}
+
+case "${1:-}" in
+    start)
+        start_app
+        ;;
+    stop)
+        stop_app
+        ;;
+    status)
+        status_app
+        ;;
+    *)
+        usage_error "${1:-no command}"
+        ;;
+esac

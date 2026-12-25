@@ -1,0 +1,25 @@
+{
+  "categories": [
+    {
+      "id": "chinese",
+      "name": "中文排版",
+      "description": "开箱即用的中文 LaTeX 模板（XeLaTeX）",
+      "templates": [
+        {
+          "id": "zh-ctex-xelatex",
+          "name": "中文排版示例（ctexart + XeLaTeX）",
+          "description": "离线可编译的中文示例：ctexart、Noto CJK SC 字体、数学公式/表格/目录，全部依赖随项目附带。",
+          "category": "chinese",
+          "tags": ["中文", "ctex", "XeLaTeX", "示例", "离线"],
+          "downloadUrl": "/app/fnos-latex/examples/zh-ctex.zip",
+          "version": "1.0.0",
+          "lastUpdated": "2026-12-23",
+          "type": "latex",
+          "compile": "xelatex",
+          "file": "main.tex",
+          "author": "fnOS LaTeX"
+        }
+      ]
+    }
+  ]
+}

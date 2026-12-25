@@ -1,0 +1,232 @@
+name: release
+
+# Tag push (v*) publishes a GitHub Release. Manual runs only build the
+# workflow artifact; they never create a Release.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional: must equal VERSION (defaults to VERSION). Manual runs do not publish a Release."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build FPK packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.package.outputs.signed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve and validate version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          manifest_version="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' manifest | head -1)"
+          if [ -z "$version" ] || [ "$version" != "$manifest_version" ]; then
+            echo "::error::VERSION ($version) and manifest version ($manifest_version) must match"
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            if [ "v$version" != "$TAG_NAME" ]; then
+              echo "::error::tag $TAG_NAME must equal v$version (VERSION)"
+              exit 1
+            fi
+          elif [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$version" ]; then
+            echo "::error::manual input version ($INPUT_VERSION) must equal VERSION ($version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check build scripts exist
+        run: |
+          set -euo pipefail
+          for f in scripts/build-texlyre.sh scripts/build.sh scripts/fetch-fnpack.sh; do
+            if [ ! -f "$f" ]; then
+              echo "::error::missing $f; frontend build integration is required before releasing"
+              exit 1
+            fi
+          done
+          for f in cmd/*; do
+            bash -n "$f"
+          done
+          bash -n scripts/build.sh scripts/fetch-fnpack.sh scripts/build-texlyre.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # scripts/build-texlyre.sh installs the vendored TeXlyre tree with
+      # `npm ci` (the upstream lockfile is fetched/built later, so setup-node's
+      # lockfile-based cache cannot be used). Cache the same local npm cache
+      # directory the script passes via --cache.
+      - name: Cache npm
+        uses: actions/cache@v4
+        with:
+          path: .cache/npm
+          key: npm-${{ runner.os }}-node24-${{ hashFiles('scripts/build-texlyre.sh') }}
+          restore-keys: |
+            npm-${{ runner.os }}-node24-
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build TeXlyre frontend
+        run: |
+          set -euo pipefail
+          bash scripts/build-texlyre.sh
+          test -s build/texlyre-www/index.html
+          test -d build/texlyre-www/assets
+          test -f build/texlyre-www/sw.js
+          grep -q '/app/fnos-latex/' build/texlyre-www/index.html
+          grep -q '/app/fnos-latex/' build/texlyre-www/sw.js
+          du -sh build/texlyre-www
+
+      - name: Fetch fnpack
+        run: |
+          set -euo pipefail
+          fnpack_path="$(bash scripts/fetch-fnpack.sh "$RUNNER_TEMP/fnpack")"
+          test -x "$fnpack_path"
+          echo "FNPACK_BIN=$fnpack_path" >> "$GITHUB_ENV"
+
+      - name: Test Go server
+        run: go test ./...
+
+      - name: Build x86 and arm FPKs
+        id: package
+        env:
+          FNPACK_SIGNING_ENABLED: ${{ vars.FNPACK_SIGNING_ENABLED }}
+          FNPACK_CERT_SECRET: ${{ secrets.FNPACK_CERT }}
+          FNPACK_KEY_SECRET: ${{ secrets.FNPACK_KEY }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+          args=(--arch all --version "$version" --fnpack "$FNPACK_BIN")
+          signed=false
+          if [ "${FNPACK_SIGNING_ENABLED:-}" = "true" ]; then
+            if [ -z "${FNPACK_CERT_SECRET:-}" ] || [ -z "${FNPACK_KEY_SECRET:-}" ]; then
+              echo "::error::FNPACK_SIGNING_ENABLED is true but FNPACK_CERT / FNPACK_KEY secrets are missing"
+              exit 1
+            fi
+            cert="$RUNNER_TEMP/fnpack.crt"
+            key="$RUNNER_TEMP/fnpack.key"
+            ( umask 077; printf '%s\n' "$FNPACK_CERT_SECRET" > "$cert" )
+            ( umask 077; printf '%s\n' "$FNPACK_KEY_SECRET" > "$key" )
+            chmod 600 "$cert" "$key"
+            export FNPACK_CERT="$cert" FNPACK_KEY="$key"
+            args+=(--sign)
+            signed=true
+          fi
+          # build.sh writes dist/fnos-latex-<version>-{x86,arm}.fpk and dist/SHA256SUMS.
+          bash scripts/build.sh "${args[@]}"
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpk
+          path: |
+            dist/*.fpk
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download FPK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: fpk
+          path: release-files
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SIGNED: ${{ needs.build.outputs.signed }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          find release-files -type f -name '*.fpk' -exec cp {} release/ \;
+          find release-files -type f -name 'SHA256SUMS' -exec cp {} release/ \;
+          ls -l release
+
+          fpk_count="$(find release -maxdepth 1 -type f -name '*.fpk' | wc -l)"
+          if [ "$fpk_count" -ne 2 ]; then
+            echo "::error::expected 2 .fpk files (x86 + arm), found $fpk_count"
+            exit 1
+          fi
+          test -f release/SHA256SUMS
+          ( cd release && sha256sum -c SHA256SUMS )
+
+          {
+            echo "## fnos-latex ${VERSION}"
+            echo
+            echo "本 Release 由 GitHub Actions 从该 tag 自动构建，包含："
+            echo
+            echo "- \`fnos-latex-${VERSION}-x86.fpk\`（x86_64）"
+            echo "- \`fnos-latex-${VERSION}-arm.fpk\`（arm64）"
+            echo "- \`SHA256SUMS\`（两个包的 SHA-256）"
+            echo
+            if [ "$SIGNED" = "true" ]; then
+              echo "**签名状态：已签名。** 使用仓库维护者配置的 fnOS 开发者证书（\`fnpack build --key --cert\`）生成 \`META-INF\`；证书的有效性由维护者负责。"
+            else
+              echo "**签名状态：未签名（\`fnpack build --nosign\`）。** fnOS 手动安装时可能提示「未经验证应用安全提示」；请只从本仓库的 Release 下载，并在安装前核对 \`SHA256SUMS\`。未签名包仅用于本地安装测试，不能替代开发者签名或上架审核。"
+            fi
+            echo
+            echo "### 安装"
+            echo
+            echo "1. 下载对应设备架构的 \`.fpk\` 和 \`SHA256SUMS\`，在同一目录执行 \`sha256sum -c SHA256SUMS\`。"
+            echo "2. 在 fnOS 的「应用中心 → 手动安装」中上传该 \`.fpk\`；出现「未经验证应用安全提示」时核对校验和后再继续。命令行 \`appcenter-cli install-fpk\` 若返回 \`10900\`，请改用应用中心界面安装。"
+            echo "3. 打开桌面上的「飞牛 LaTeX」。首次使用选「作为访客试用」→ 勾选确认 → 开始访客会话 → 「导入项目」→「从模板库」→ 中文排版示例 → 导入模板 → 编译。普通项目 zip 不能从「从归档文件」导入（该入口只接受 TeXlyre 导出归档）。"
+            echo "4. 若无法访问网关，先在应用中心确认应用已启动；详细说明与已知限制见仓库 README。"
+            echo
+            echo "### B1 说明"
+            echo
+            echo "- 这是 **B1 路线**：把 TeXlyre 静态 PWA 封装成原生 FPK，不使用 Docker。"
+            echo "- 文档保存在浏览器本地（IndexedDB 等），不会上传到 fnOS，也不跨设备同步；清除浏览器站点数据或卸载前请先导出备份。"
+            echo "- Go 服务只提供静态文件和 Unix Socket 网关，没有服务端账号、云同步、共享数据或文件读写权限。"
+            echo
+            echo "### 上游与许可证"
+            echo
+            echo "- 上游编辑器：[TeXlyre](https://github.com/texlyre/texlyre)，以 **AGPL-3.0-or-later** 发布；上游版本由 \`scripts/build-texlyre.sh\` 固定，许可证与构建说明一并随包分发。"
+            echo "- 本仓库的 FPK 封装、Go 服务与构建脚本：见仓库 README 与 LICENSE。"
+            echo
+            echo "已知限制与故障排查：见仓库 README。"
+          } > release-notes.md
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/*.fpk release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" release/*.fpk release/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "fnos-latex $VERSION" \
+              --notes-file release-notes.md
+          fi

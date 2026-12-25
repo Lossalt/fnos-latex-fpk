@@ -1,0 +1,11 @@
+#!/bin/bash
+# Called after the app files have been removed. B1 keeps all projects in browser
+# storage, so there is no server-side user data to delete here. Only remove
+# runtime leftovers if the framework left any behind.
+if [ -n "${TRIM_APPDEST:-}" ]; then
+    rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null || true
+fi
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    rm -f "${TRIM_PKGVAR}/app.pid" 2>/dev/null || true
+fi
+exit 0

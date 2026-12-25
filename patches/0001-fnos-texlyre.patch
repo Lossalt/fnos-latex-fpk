@@ -1,0 +1,204 @@
+diff --git a/texlyre.config.ts b/texlyre.config.ts
+--- a/texlyre.config.ts
++++ b/texlyre.config.ts
+@@ -5,10 +5,10 @@
+     title: 'TeXlyre',
+     tagline: 'A local-first LaTeX & Typst collaborative web editor',
+     url: 'https://texlyre.org',
+-    baseUrl: '/texlyre/',
++    baseUrl: '/app/fnos-latex/',
+     organizationName: 'texlyre',
+     projectName: 'texlyre',
+-    favicon: '/favicon.ico',
++    favicon: '/app/fnos-latex/favicon.ico',
+ 
+ 
+     airgap: {
+@@ -108,12 +108,13 @@
+                 imageViewerAutoCenter: true,
+                 imageViewerEnableFilters: true,
+                 imageViewerQuality: 'high',
+-                latexEngine: 'pdftex',
++                language: 'zh',
++                latexEngine: 'busytex-xetex',
+                 latexDefaultFormat: 'pdf',  // 'canvas-pdf'
+                 latexStoreCache: true,
+                 latexStoreWorkingDirectory: false,
+-                latexTexliveEndpoint: 'https://texlive.texlyre.org',
+-                latexBusytexEndpoint: 'https://texlive2026.texlyre.org',
++                latexTexliveEndpoint: '',
++                latexBusytexEndpoint: '',
+                 pdfRendererAnnotations: true,
+                 pdfRendererEnable: true,
+                 pdfRendererInitialZoom: '100',
+@@ -123,9 +124,9 @@
+                 repositoryProxyUrl: 'https://proxy.texlyre.org/?url=',
+                 latexSourcemapEnable: true,
+                 sidebarHeaderOverflow: true,
+-                statusJsonUrl: 'https://raw.githubusercontent.com/TeXlyre/upptime/master/status.json',
+-                statusPageUrl: 'https://texlyre.org/upptime',
+-                templatesApiUrl: 'https://texlyre.github.io/texlyre-templates/api/templates.json',
++                statusJsonUrl: '',
++                statusPageUrl: '',
++                templatesApiUrl: '/app/fnos-latex/examples/templates.json',
+                 themePlugin: 'texlyre-compact-theme',
+                 themeVariant: 'system',
+                 typstAutoCompileOnOpen: false,
+diff --git a/src/components/project/TemplateImportModal.tsx b/src/components/project/TemplateImportModal.tsx
+--- a/src/components/project/TemplateImportModal.tsx
++++ b/src/components/project/TemplateImportModal.tsx
+@@ -62,7 +62,7 @@
+ 	const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
+ 
+ 	const [templatesApiUrl, setTemplatesApiUrl] = useState(
+-		'https://texlyre.github.io/texlyre-templates/api/templates.json',
++		'/app/fnos-latex/examples/templates.json',
+ 	);
+ 	const [templatesPerPage, setTemplatesPerPage] = useState(12);
+ 
+@@ -72,7 +72,7 @@
+ 
+ 		const initialUrl =
+ 			(getSetting('templates-api-url')?.value as string) ??
+-			'https://texlyre.github.io/texlyre-templates/api/templates.json';
++			'/app/fnos-latex/examples/templates.json';
+ 		const initialPerPage =
+ 			(getSetting('templates-per-page')?.value as number) ?? 12;
+ 
+diff --git a/src/styles/shared/fonts.css b/src/styles/shared/fonts.css
+--- a/src/styles/shared/fonts.css
++++ b/src/styles/shared/fonts.css
+@@ -1,6 +1,6 @@
+ @font-face {
+ 	font-family: "Fira Code";
+-	src: url("/assets/fonts/FiraCode[wght].ttf") format("truetype-variations");
++	src: url("/app/fnos-latex/assets/fonts/FiraCode[wght].ttf") format("truetype-variations");
+ 	font-weight: 300 700;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -8,7 +8,7 @@
+ 
+ @font-face {
+ 	font-family: "DejaVu Sans Mono";
+-	src: url("/assets/fonts/DejaVuSansMono.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/DejaVuSansMono.ttf") format("truetype");
+ 	font-weight: normal;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -16,7 +16,7 @@
+ 
+ @font-face {
+ 	font-family: "DejaVu Sans Mono";
+-	src: url("/assets/fonts/DejaVuSansMono-Bold.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/DejaVuSansMono-Bold.ttf") format("truetype");
+ 	font-weight: bold;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -24,7 +24,7 @@
+ 
+ @font-face {
+ 	font-family: "DejaVu Sans Mono";
+-	src: url("/assets/fonts/DejaVuSansMono-Oblique.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/DejaVuSansMono-Oblique.ttf") format("truetype");
+ 	font-weight: normal;
+ 	font-style: italic;
+ 	font-display: swap;
+@@ -32,7 +32,7 @@
+ 
+ @font-face {
+ 	font-family: "DejaVu Sans Mono";
+-	src: url("/assets/fonts/DejaVuSansMono-BoldOblique.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/DejaVuSansMono-BoldOblique.ttf") format("truetype");
+ 	font-weight: bold;
+ 	font-style: italic;
+ 	font-display: swap;
+@@ -40,7 +40,7 @@
+ 
+ @font-face {
+ 	font-family: "Libertinus Mono";
+-	src: url("/assets/fonts/LibertinusMono-Regular.otf") format("opentype");
++	src: url("/app/fnos-latex/assets/fonts/LibertinusMono-Regular.otf") format("opentype");
+ 	font-weight: normal;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -48,7 +48,7 @@
+ 
+ @font-face {
+ 	font-family: "New Computer Modern";
+-	src: url("/assets/fonts/NewCM10-Regular.otf") format("opentype");
++	src: url("/app/fnos-latex/assets/fonts/NewCM10-Regular.otf") format("opentype");
+ 	font-weight: normal;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -56,7 +56,7 @@
+ 
+ @font-face {
+ 	font-family: "New Computer Modern";
+-	src: url("/assets/fonts/NewCM10-Bold.otf") format("opentype");
++	src: url("/app/fnos-latex/assets/fonts/NewCM10-Bold.otf") format("opentype");
+ 	font-weight: bold;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -64,7 +64,7 @@
+ 
+ @font-face {
+ 	font-family: "New Computer Modern";
+-	src: url("/assets/fonts/NewCM10-Italic.otf") format("opentype");
++	src: url("/app/fnos-latex/assets/fonts/NewCM10-Italic.otf") format("opentype");
+ 	font-weight: normal;
+ 	font-style: italic;
+ 	font-display: swap;
+@@ -72,7 +72,7 @@
+ 
+ @font-face {
+ 	font-family: "New Computer Modern";
+-	src: url("/assets/fonts/NewCM10-BoldItalic.otf") format("opentype");
++	src: url("/app/fnos-latex/assets/fonts/NewCM10-BoldItalic.otf") format("opentype");
+ 	font-weight: bold;
+ 	font-style: italic;
+ 	font-display: swap;
+@@ -80,7 +80,7 @@
+ 
+ @font-face {
+ 	font-family: "IBM Plex Serif";
+-	src: url("/assets/fonts/IBMPlexSerif-Regular.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/IBMPlexSerif-Regular.ttf") format("truetype");
+ 	font-weight: normal;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -88,7 +88,7 @@
+ 
+ @font-face {
+ 	font-family: "IBM Plex Sans";
+-	src: url("/assets/fonts/IBMPlexSans-Regular.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/IBMPlexSans-Regular.ttf") format("truetype");
+ 	font-weight: normal;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -96,7 +96,7 @@
+ 
+ @font-face {
+ 	font-family: "IBM Plex Sans";
+-	src: url("/assets/fonts/IBMPlexSans-Bold.ttf") format("truetype");
++	src: url("/app/fnos-latex/assets/fonts/IBMPlexSans-Bold.ttf") format("truetype");
+ 	font-weight: bold;
+ 	font-style: normal;
+ 	font-display: swap;
+@@ -104,7 +104,7 @@
+ 
+ @font-face {
+ 	font-family: "Literata";
+-	src: url("/assets/fonts/Literata[opsz,wght].ttf")
++	src: url("/app/fnos-latex/assets/fonts/Literata[opsz,wght].ttf")
+ 		format("truetype-variations");
+ 	font-weight: 200 900;
+ 	font-style: normal;
+@@ -113,7 +113,7 @@
+ 
+ @font-face {
+ 	font-family: "Literata";
+-	src: url("/assets/fonts/Literata-Italic[opsz,wght].ttf")
++	src: url("/app/fnos-latex/assets/fonts/Literata-Italic[opsz,wght].ttf")
+ 		format("truetype-variations");
+ 	font-weight: 200 900;
+ 	font-style: italic;

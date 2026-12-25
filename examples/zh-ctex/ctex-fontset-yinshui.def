@@ -1,0 +1,42 @@
+%%
+%% fnOS LaTeX — offline CTEX fontset.
+%%
+%% TeX Live 2026's ctex picks fontset=yinshui by default on Linux. The real
+%% Yinshui fonts (~100 MB) are not bundled here, so this file replaces that
+%% definition with the Noto CJK SC fonts shipped in this project (SIL OFL 1.1).
+%% The file keeps the name `ctex-fontset-yinshui.def' so that a bare
+%% \documentclass{ctexart} works offline without any fontset option.
+%% If you install the real Yinshui fonts, delete this file.
+%%
+%% This file is NOT part of the ctex distribution; it is a local override.
+%%
+\GetIdInfo $Id: fnos-latex offline fontset $
+  {fnOS offline Noto CJK fontset (alias: yinshui)}
+\ProvidesExplFile{ctex-fontset-yinshui.def}
+  {\ExplFileDate}{\ExplFileVersion}{\ExplFileDescription}
+\ctex_fontset_case:nnnn
+  { \ctex_fontset_error:n { yinshui } }
+  { \ctex_fontset_error:n { yinshui } }
+  { \ctex_fontset_error:n { yinshui } }
+  {
+    \sys_if_engine_xetex:TF
+      {
+        \setCJKmainfont { NotoSerifCJKsc-Regular.otf }
+          [ BoldFont = NotoSerifCJKsc-Bold.otf, ItalicFont = NotoSerifCJKsc-Regular.otf ]
+        \setCJKsansfont { NotoSansCJKsc-Regular.otf }
+          [ BoldFont = NotoSansCJKsc-Bold.otf ]
+        \setCJKmonofont { NotoSansCJKsc-Regular.otf }
+        \setCJKfamilyfont { zhsong } { NotoSerifCJKsc-Regular.otf }
+          [ BoldFont = NotoSerifCJKsc-Bold.otf ]
+        \setCJKfamilyfont { zhhei  } { NotoSansCJKsc-Regular.otf }
+          [ BoldFont = NotoSansCJKsc-Bold.otf ]
+        \setCJKfamilyfont { zhfs   } { NotoSerifCJKsc-Regular.otf }
+        \setCJKfamilyfont { zhkai  } { NotoSerifCJKsc-Regular.otf }
+      }
+      { \ctex_fontset_error:n { yinshui } }
+  }
+\newcommand \songti   { \CJKfamily { zhsong } }
+\newcommand \heiti    { \CJKfamily { zhhei  } }
+\newcommand \fangsong { \CJKfamily { zhfs   } }
+\newcommand \kaishu   { \CJKfamily { zhkai  } }
+%% End of local override.

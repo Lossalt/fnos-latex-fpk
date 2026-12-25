@@ -1,0 +1,4 @@
+#!/bin/bash
+# Called before installation. Nothing to prepare on the host in B1: the app is
+# a static PWA and all user projects live in the browser.
+exit 0
